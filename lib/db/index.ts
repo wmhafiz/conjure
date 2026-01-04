@@ -8,17 +8,31 @@ import * as schema from "@/drizzle/schema"
  * In production, a connection pool is used
  */
 
-const connectionString = process.env.DATABASE_URL!
-
 let client: postgres.Sql | null = null
 
 function getDbClient() {
   if (!client) {
-    client = postgres(connectionString, {
-      max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-    })
+    // Use individual environment variables if available (better for special characters)
+    if (process.env.PG_HOST && process.env.PG_USER && process.env.PG_PASSWORD) {
+      client = postgres({
+        host: process.env.PG_HOST,
+        port: Number.parseInt(process.env.PG_PORT || "6543", 10),
+        database: process.env.PG_DATABASE,
+        user: process.env.PG_USER,
+        password: process.env.PG_PASSWORD,
+        max: 10,
+        idle_timeout: 20,
+        connect_timeout: 10,
+      })
+    } else {
+      // Fallback to DATABASE_URL
+      const connectionString = process.env.DATABASE_URL!
+      client = postgres(connectionString, {
+        max: 10,
+        idle_timeout: 20,
+        connect_timeout: 10,
+      })
+    }
   }
   return client
 }
