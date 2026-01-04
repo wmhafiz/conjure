@@ -88,12 +88,71 @@ export async function getHabitsWithToday(
   date: Date,
   filters?: HabitFilters,
 ): Promise<HabitWithToday[]> {
-  const allHabits = await getHabits(sql, userId, filters)
+  const db = drizzle(sql)
+
+  // Build conditions
+  const conditions = [
+    eq(habits.userId, userId),
+    filters?.includeArchived ? undefined : isNull(habits.archivedAt),
+  ]
+
+  // Search filter
+  if (filters?.search) {
+    conditions.push(
+      or(
+        ilike(habits.name, `%${filters.search}%`),
+        ilike(habits.description || "", `%${filters.search}%`),
+      )!,
+    )
+  }
+
+  // Category filter
+  if (filters?.category) {
+    conditions.push(eq(habits.categoryId, filters.category))
+  }
+
+  // Completion type filter
+  if (filters?.completionType) {
+    conditions.push(eq(habits.completionType, filters.completionType))
+  }
+
+  // Active status filter
+  if (filters?.isActive !== undefined) {
+    conditions.push(eq(habits.isActive, filters.isActive))
+  }
+
+  // Query habits with category names via LEFT JOIN
+  const allHabits = await db
+    .select({
+      id: habits.id,
+      userId: habits.userId,
+      name: habits.name,
+      description: habits.description,
+      emoji: habits.emoji,
+      categoryId: habits.categoryId,
+      color: habits.color,
+      completionType: habits.completionType,
+      targetValue: habits.targetValue,
+      unit: habits.unit,
+      frequencyConfig: habits.frequencyConfig,
+      isActive: habits.isActive,
+      archivedAt: habits.archivedAt,
+      createdAt: habits.createdAt,
+      updatedAt: habits.updatedAt,
+      // Category fields
+      categoryName: habitCategories.name,
+      categoryIcon: habitCategories.icon,
+      categoryColor: habitCategories.color,
+    })
+    .from(habits)
+    .leftJoin(habitCategories, eq(habits.categoryId, habitCategories.id))
+    .where(and(...conditions.filter(Boolean)))
+    .orderBy(desc(habits.createdAt))
+
   const habitIds = allHabits.map((h) => h.id)
 
   // Get today's completions
   const { habitCompletions } = await import("@/drizzle/schema")
-  const db = drizzle(sql)
 
   const todayCompletions = await db
     .select()
@@ -115,9 +174,10 @@ export async function getHabitsWithToday(
 
   return allHabits.map((habit) => ({
     ...habit,
+    category: habit.categoryName ?? null,
     todayCompleted: completionMap.get(habit.id)?.completed ?? false,
     todayValue: completionMap.get(habit.id)?.value ?? null,
-  }))
+  })) as HabitWithToday[]
 }
 
 /**

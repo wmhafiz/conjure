@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { Plus, X, Loader2 } from "lucide-react"
 import { createHabit } from "@/actions/habits"
 import type { CompletionType } from "@/drizzle/schema/habits"
+import type { HabitCategory } from "@/lib/types/habit"
 
 const completionTypes: Array<{
   value: CompletionType
@@ -30,8 +31,6 @@ const completionTypes: Array<{
   { value: "text", label: "Text", description: "Free-form notes or journal entries" },
 ]
 
-const categories = ["Health", "Productivity", "Learning", "Wellness", "Finance", "Relationships", "Other"]
-
 const frequencies = [
   { value: "daily", label: "Every day" },
   { value: "weekdays", label: "Weekdays only" },
@@ -42,7 +41,11 @@ const frequencies = [
 
 const emojis = ["🧘", "💪", "📚", "✍️", "💧", "🔥", "📵", "😴", "🏃", "🎯", "💡", "🎨", "🎵", "🍎", "💰", "❤️"]
 
-export function HabitForm() {
+interface HabitFormProps {
+  categories?: HabitCategory[]
+}
+
+export function HabitForm({ categories = [] }: HabitFormProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -177,8 +180,11 @@ export function HabitForm() {
               </SelectTrigger>
               <SelectContent>
                 {categories.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
+                  <SelectItem key={cat.id} value={cat.id}>
+                    <span className="flex items-center gap-2">
+                    {cat.icon && <span>{cat.icon}</span>}
+                    {cat.name}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
