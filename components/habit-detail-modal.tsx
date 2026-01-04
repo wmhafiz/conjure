@@ -1,58 +1,87 @@
 "use client"
 
+import { useTransition } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Flame, Calendar, TrendingUp, Award, Bell, Edit, Trash2, Check } from "lucide-react"
+import { Flame, Calendar, TrendingUp, Award, Bell, Edit, Trash2, Check, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { completeHabit, uncompleteHabit, getHabitCalendarData, getHabitStatistics } from "@/actions/completions"
+import { archiveHabit, deleteHabit } from "@/actions/habits"
+import type { CompletionType } from "@/drizzle/schema/habits"
+import { format } from "date-fns"
 
-interface Habit {
+interface HabitDisplay {
   id: string
   name: string
-  description: string
+  description: string | null
   emoji: string
-  category: string
-  type: "binary" | "numeric" | "duration" | "counter" | "progress"
-  completed: boolean
-  streak: number
-  bestStreak: number
-  target?: number
-  current?: number
-  unit?: string
-  frequency: string
+  category: string | null
+  completionType: CompletionType
+  todayCompleted: boolean
+  todayValue: number | null
+  targetValue: number | null
+  unit: string | null
   tags: string[]
-  createdAt: string
+  currentStreak?: number
+  bestStreak?: number
 }
 
 interface HabitDetailModalProps {
-  habit: Habit | null
+  habit: HabitDisplay | null
   onClose: () => void
+  onUpdate?: () => void
 }
 
-// Mock history data
-const mockHistory = [
-  { date: "2024-01-14", completed: true },
-  { date: "2024-01-13", completed: true },
-  { date: "2024-01-12", completed: true },
-  { date: "2024-01-11", completed: false },
-  { date: "2024-01-10", completed: true },
-  { date: "2024-01-09", completed: true },
-  { date: "2024-01-08", completed: true },
-]
+export function HabitDetailModal({ habit, onClose, onUpdate }: HabitDetailModalProps) {
+  const [isPending, startTransition] = useTransition()
 
-const streakHistory = [
-  { period: "Current", days: 14, startDate: "Jan 1", endDate: "Jan 14" },
-  { period: "Best", days: 45, startDate: "Oct 15", endDate: "Nov 29" },
-  { period: "2nd Best", days: 30, startDate: "Aug 1", endDate: "Aug 30" },
-  { period: "3rd Best", days: 21, startDate: "May 10", endDate: "May 31" },
-]
-
-export function HabitDetailModal({ habit, onClose }: HabitDetailModalProps) {
   if (!habit) return null
 
-  const completionRate = 85 // Mock data
+  const handleToggleComplete = () => {
+    startTransition(async () => {
+      try {
+        if (habit.todayCompleted) {
+          await uncompleteHabit(habit.id)
+        } else {
+          await completeHabit(habit.id)
+        }
+        onUpdate?.()
+        onClose()
+      } catch (error) {
+        console.error("Failed to toggle habit:", error)
+      }
+    })
+  }
+
+  const handleArchive = () => {
+    startTransition(async () => {
+      try {
+        await archiveHabit(habit.id)
+        onUpdate?.()
+        onClose()
+      } catch (error) {
+        console.error("Failed to archive habit:", error)
+      }
+    })
+  }
+
+  const handleDelete = () => {
+    if (!confirm("Are you sure you want to delete this habit? This cannot be undone.")) {
+      return
+    }
+    startTransition(async () => {
+      try {
+        await deleteHabit(habit.id)
+        onUpdate?.()
+        onClose()
+      } catch (error) {
+        console.error("Failed to delete habit:", error)
+      }
+    })
+  }
 
   return (
     <Dialog open={!!habit} onOpenChange={onClose}>
@@ -62,7 +91,9 @@ export function HabitDetailModal({ habit, onClose }: HabitDetailModalProps) {
             <span className="text-3xl">{habit.emoji}</span>
             <div>
               <p className="text-xl font-bold">{habit.name}</p>
-              <p className="text-sm font-normal text-muted-foreground">{habit.description}</p>
+              {habit.description && (
+                <p className="text-sm font-normal text-muted-foreground">{habit.description}</p>
+              )}
             </div>
           </DialogTitle>
         </DialogHeader>
@@ -79,127 +110,115 @@ export function HabitDetailModal({ habit, onClose }: HabitDetailModalProps) {
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-background border border-border p-3 text-center">
                 <Flame className="w-5 h-5 mx-auto text-primary mb-1" />
-                <p className="text-2xl font-bold">{habit.streak}</p>
+                <p className="text-2xl font-bold">{habit.currentStreak ?? 0}</p>
                 <p className="text-xs text-muted-foreground">Current Streak</p>
               </div>
               <div className="bg-background border border-border p-3 text-center">
                 <Award className="w-5 h-5 mx-auto text-chart-4 mb-1" />
-                <p className="text-2xl font-bold">{habit.bestStreak}</p>
+                <p className="text-2xl font-bold">{habit.bestStreak ?? 0}</p>
                 <p className="text-xs text-muted-foreground">Best Streak</p>
               </div>
               <div className="bg-background border border-border p-3 text-center">
                 <TrendingUp className="w-5 h-5 mx-auto text-secondary mb-1" />
-                <p className="text-2xl font-bold">{completionRate}%</p>
+                <p className="text-2xl font-bold">-</p>
                 <p className="text-xs text-muted-foreground">Completion Rate</p>
               </div>
             </div>
 
             {/* Progress (for non-binary habits) */}
-            {habit.type !== "binary" && habit.target && (
+            {habit.completionType !== "binary" &&
+              habit.completionType !== "text" &&
+              habit.targetValue && (
               <div className="bg-background border border-border p-4">
                 <div className="flex justify-between mb-2">
                   <span className="text-sm font-medium">Today's Progress</span>
                   <span className="text-sm text-muted-foreground">
-                    {habit.current}/{habit.target} {habit.unit}
+                    {habit.todayValue || 0}/{habit.targetValue} {habit.unit || ""}
                   </span>
                 </div>
-                <Progress value={((habit.current || 0) / habit.target) * 100} className="h-2" />
+                <Progress value={((habit.todayValue || 0) / habit.targetValue) * 100} className="h-2" />
               </div>
             )}
 
             {/* Details */}
             <div className="bg-background border border-border p-4 space-y-3">
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Category</span>
-                <Badge variant="outline">{habit.category}</Badge>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Frequency</span>
-                <span className="text-sm">{habit.frequency}</span>
-              </div>
+              {habit.category && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-muted-foreground">Category</span>
+                  <Badge variant="outline">{habit.category}</Badge>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sm text-muted-foreground">Type</span>
-                <span className="text-sm capitalize">{habit.type}</span>
+                <span className="text-sm capitalize">{habit.completionType}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-muted-foreground">Created</span>
-                <span className="text-sm">{habit.createdAt}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Tags</span>
-                <div className="flex gap-1">
-                  {habit.tags.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="text-xs">
-                      {tag}
-                    </Badge>
-                  ))}
+              {habit.targetValue && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-muted-foreground">Target</span>
+                  <span className="text-sm">
+                    {habit.targetValue} {habit.unit || ""}
+                  </span>
                 </div>
-              </div>
+              )}
+              {habit.tags && habit.tags.length > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Tags</span>
+                  <div className="flex gap-1">
+                    {habit.tags.map((tag) => (
+                      <Badge key={tag} variant="secondary" className="text-xs">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Actions */}
             <div className="flex gap-2">
-              <Button className="flex-1 gap-2">
-                <Check className="w-4 h-4" />
-                {habit.completed ? "Completed" : "Mark Complete"}
-              </Button>
+              {habit.completionType !== "text" && (
+                <Button
+                  className="flex-1 gap-2"
+                  onClick={handleToggleComplete}
+                  disabled={isPending}
+                >
+                  {isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4" />
+                  )}
+                  {habit.todayCompleted ? "Completed" : "Mark Complete"}
+                </Button>
+              )}
               <Button variant="outline" size="icon" className="bg-transparent">
                 <Bell className="w-4 h-4" />
               </Button>
               <Button variant="outline" size="icon" className="bg-transparent">
                 <Edit className="w-4 h-4" />
               </Button>
-              <Button variant="outline" size="icon" className="bg-transparent text-destructive">
+              <Button
+                variant="outline"
+                size="icon"
+                className="bg-transparent text-destructive"
+                onClick={handleDelete}
+                disabled={isPending}
+              >
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>
           </TabsContent>
 
           <TabsContent value="history" className="mt-4">
-            <div className="space-y-2">
-              {mockHistory.map((entry, index) => (
-                <div
-                  key={index}
-                  className={cn(
-                    "flex items-center justify-between p-3 border",
-                    entry.completed ? "bg-secondary/10 border-secondary/30" : "bg-background border-border",
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-sm">{entry.date}</span>
-                  </div>
-                  <Badge variant={entry.completed ? "default" : "outline"}>
-                    {entry.completed ? "Completed" : "Missed"}
-                  </Badge>
-                </div>
-              ))}
+            <div className="text-center py-8 text-muted-foreground">
+              <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
+              <p>History coming soon</p>
             </div>
           </TabsContent>
 
           <TabsContent value="streaks" className="mt-4">
-            <div className="space-y-3">
-              {streakHistory.map((streak, index) => (
-                <div
-                  key={index}
-                  className={cn(
-                    "flex items-center justify-between p-4 border",
-                    index === 0 ? "bg-primary/10 border-primary/30" : "bg-background border-border",
-                  )}
-                >
-                  <div>
-                    <p className="font-medium">{streak.period}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {streak.startDate} - {streak.endDate}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 text-primary">
-                    <Flame className="w-5 h-5" />
-                    <span className="text-xl font-bold">{streak.days}</span>
-                    <span className="text-sm text-muted-foreground">days</span>
-                  </div>
-                </div>
-              ))}
+            <div className="text-center py-8 text-muted-foreground">
+              <Flame className="w-8 h-8 mx-auto mb-2 opacity-50" />
+              <p>Detailed streak history coming soon</p>
             </div>
           </TabsContent>
         </Tabs>

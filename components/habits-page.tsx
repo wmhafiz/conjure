@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -17,13 +17,18 @@ import Link from "next/link"
 import { HabitsList } from "./habits-list"
 import { HabitsGrid } from "./habits-grid"
 import { HabitsCalendar } from "./habits-calendar"
+import { getUserCategories } from "@/actions/habits"
+import type { HabitCategory } from "@/lib/types/habit"
 
 export function HabitsPage() {
   const [view, setView] = useState<"list" | "grid" | "calendar">("list")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [categories, setCategories] = useState<HabitCategory[]>([])
 
-  const categories = ["Health", "Productivity", "Learning", "Wellness", "Finance"]
+  useEffect(() => {
+    getUserCategories().then(setCategories)
+  }, [])
 
   return (
     <div className="space-y-6 pb-20 md:pb-0">
@@ -59,7 +64,9 @@ export function HabitsPage() {
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="gap-2 bg-transparent">
                 <Filter className="w-4 h-4" />
-                {selectedCategory || "All Categories"}
+                {selectedCategory
+                  ? categories.find((c) => c.id === selectedCategory)?.name || "All Categories"
+                  : "All Categories"}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -67,8 +74,11 @@ export function HabitsPage() {
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setSelectedCategory(null)}>All Categories</DropdownMenuItem>
               {categories.map((cat) => (
-                <DropdownMenuItem key={cat} onClick={() => setSelectedCategory(cat)}>
-                  {cat}
+                <DropdownMenuItem key={cat.id} onClick={() => setSelectedCategory(cat.id)}>
+                  <span className="flex items-center gap-2">
+                    {cat.icon && <span>{cat.icon}</span>}
+                    {cat.name}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
