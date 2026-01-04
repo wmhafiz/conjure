@@ -9,11 +9,11 @@ import { users } from "@/drizzle/schema"
 
 // Use connection parameters to avoid URL encoding issues
 const connection = {
-  host: "aws-1-ap-southeast-2.pooler.supabase.com",
-  port: 6543,
-  database: "postgres",
-  user: "postgres.nwubltjozrniosspqoaw",
-  password: "3AK7Vyx$WJ6s9*", // Special chars: $ and *
+  host: process.env.PG_HOST || "aws-1-ap-southeast-2.pooler.supabase.com",
+  port: Number.parseInt(process.env.PG_PORT || "6543", 10),
+  database: process.env.PG_DATABASE || "postgres",
+  user: process.env.PG_USER || "postgres.nwubltjozrniosspqoaw",
+  password: process.env.PG_PASSWORD || "oHiNBFnaE0LcVyHS",
 }
 
 async function seedDemoUser() {

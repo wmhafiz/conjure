@@ -14,6 +14,13 @@ function getDbClient() {
   if (!client) {
     // Use individual environment variables if available (better for special characters)
     if (process.env.PG_HOST && process.env.PG_USER && process.env.PG_PASSWORD) {
+      console.log('[DB] Connecting with individual params:', {
+        host: process.env.PG_HOST,
+        port: process.env.PG_PORT,
+        database: process.env.PG_DATABASE,
+        user: process.env.PG_USER,
+        password: process.env.PG_PASSWORD ? '***' : 'MISSING',
+      })
       client = postgres({
         host: process.env.PG_HOST,
         port: Number.parseInt(process.env.PG_PORT || "6543", 10),
@@ -27,6 +34,12 @@ function getDbClient() {
     } else {
       // Fallback to DATABASE_URL
       const connectionString = process.env.DATABASE_URL!
+      console.log('[DB] Connecting with DATABASE_URL (individual params not available):', {
+        hasPgHost: !!process.env.PG_HOST,
+        hasPgUser: !!process.env.PG_USER,
+        hasPgPassword: !!process.env.PG_PASSWORD,
+        hasDatabaseUrl: !!process.env.DATABASE_URL,
+      })
       client = postgres(connectionString, {
         max: 10,
         idle_timeout: 20,
