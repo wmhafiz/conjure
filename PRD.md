@@ -334,28 +334,39 @@ Enable users to build better habits and achieve their goals through data-driven 
 
 ### 3.5 Integrations (P1 - Phase 1)
 
-#### 3.5.1 Apple Health Integration
-**Requirements**: Automatic syncing of health data from Apple Health.
+#### 3.5.1 Apple Health Integration (via Health Auto Export)
+**Requirements**: Automatic syncing of health data from Apple Health using **Health Auto Export** (HAE) third-party integration.
+
+**Strategy**: Rather than building native HealthKit integration, Conjure leverages Health Auto Export app for iOS health data. This reduces development effort from 8-10 weeks to 3-4 weeks while providing 150+ health metrics.
 
 **Implementation**:
-- **Setup**: User grants app permission to access Apple Health
-- **Supported data types**:
-  - Weight (kg, lbs)
-  - Height
-  - Steps
-  - Active energy (calories)
-  - Heart rate
-  - Sleep duration
-  - Workout data
-  
-- **Auto-sync frequency**: Background sync every 1-6 hours
-- **Auto-complete habits**: 
-  - "20k steps today" auto-completes from step count
-  - "7+ hours sleep" auto-completes from sleep data
-  - "1 workout today" auto-completes from workout data
-  
-- **Data storage**: Store latest sync time, cache health data
-- **Permissions**: Handle permission changes gracefully
+- **Setup**: User installs Health Auto Export app, configures webhook to Conjure
+- **Webhook Endpoint**: `POST /api/integrations/health-auto-export/sync`
+- **Background Processing**: trigger.dev handles metric mapping, measurement creation, and rules execution
+
+**Supported data types** (150+ metrics via HAE):
+- **Activity**: Steps, distance, flights climbed, active/basal energy, exercise/stand/move rings
+- **Heart**: Heart rate, resting HR, HRV, heart rate recovery, blood pressure
+- **Sleep**: Sleep analysis, REM/core/deep sleep breakdown, mindful minutes
+- **Body**: Weight, height, BMI, body fat %, lean body mass
+- **Respiratory**: Respiratory rate, SpO2, elevation gain/loss
+- **Blood**: Glucose, dietary intake (carbs, protein, fat, sodium, caffeine, vitamins)
+- **Workouts**: 70+ types (running, cycling, swimming, hiking, etc.) with HR, distance, calories
+- **Other**: Body temperature, ECG, symptoms, mood, medication
+
+**Auto-sync frequency**: User-configurable in HAE (5 min to daily)
+**Auto-complete habits**:
+- "10k steps today" auto-completes when step count > 10,000
+- "7+ hours sleep" auto-completes from sleep duration
+- "Daily weigh-in" auto-completes when weight measurement synced
+- Custom rules based on any health metric
+
+**Data storage**:
+- `MeasurementEntries` table stores synced health data
+- `HealthAutoExportMetricMappings` table links HAE metrics to Conjure measurements
+- Sync history, error logging, retry via trigger.dev
+
+**See Also**: `Health_Auto_Export_Integration_Proposal.md` for complete technical specifications.
 
 #### 3.5.2 Withings Integration
 **Requirements**: Sync weight and activity data from Withings devices.
@@ -477,7 +488,7 @@ Enable users to build better habits and achieve their goals through data-driven 
 - When multiple habits are completed (habit stacking)
 
 **Integration-based rules**:
-- When Apple Health data arrives (weight sync)
+- When Health Auto Export data synced (any health metric)
 - When Strava activity logged
 - When Withings scale reading taken
 
@@ -511,8 +522,8 @@ Enable users to build better habits and achieve their goals through data-driven 
    - Condition: Time is 6 AM - 6 PM
    - Action: Log "Sunlight exposure" measurement
    
-4. **Auto-weight from Apple Health**:
-   - Trigger: Apple Health data synced
+4. **Auto-weight from Health Auto Export**:
+   - Trigger: Health Auto Export data synced
    - Condition: Contains weight measurement
    - Action: Log measurement + complete "Track weight" habit
 
@@ -613,34 +624,33 @@ Enable users to build better habits and achieve their goals through data-driven 
 ### 4.1 Technology Stack (Recommended)
 
 #### Frontend
-- **Web**: React 18+ with TypeScript
-- **Mobile**: React Native or native (iOS/Android)
-- **Desktop**: Electron (Mac/Windows)
-- **Styling**: Tailwind CSS + design system
-- **State Management**: TanStack Query + Zustand
-- **Visualization**: D3.js or Recharts (graphs/charts), Force-Graph (habit network)
-- **Time**: Day.js
-- **Real-time**: WebSockets for sync, Firebase/Pusher for notifications
-- **Build**: Vite + pnpm
+- **Framework**: Next.js 16 (App Router, React Server Components)
+- **UI**: React 19 + shadcn/ui (Radix UI primitives)
+- **Styling**: Tailwind CSS v4
+- **State Management**: Zustand (client) + TanStack Query (server state)
+- **Forms**: React Hook Form + Zod validation
+- **Visualization**: Recharts (graphs/charts), Force-Graph (habit network)
+- **Time**: date-fns
+- **Real-time**: WebSockets for sync, push notifications for alerts
 
 #### Backend
-- **Runtime**: Node.js + Express or Hono
+- **Runtime**: Next.js 16 (React Server Components + Server Actions)
 - **Language**: TypeScript
-- **Database**: PostgreSQL (primary), Redis (cache)
-- **ORM**: Prisma
-- **API**: REST + GraphQL (for complex queries)
-- **Authentication**: JWT + OAuth 2.0 (for integrations)
-- **Caching**: Redis (session, measurements, habit stats)
-- **Job Queue**: Bull/BullMQ (async tasks, integrations)
+- **Database**: PostgreSQL
+- **ORM**: Drizzle
+- **API**: REST (via Next.js route handlers) + Server Actions
+- **Authentication**: BetterAuth (sessions, OAuth providers)
+- **State Management**: Zustand (client) + TanStack Query (server state)
+- **Background Jobs**: trigger.dev (async tasks, integrations sync, analytics aggregation)
 - **Testing**: Jest + Playwright
 
 #### Infrastructure
-- **Hosting**: AWS/DigitalOcean/Render
-- **Database**: Managed PostgreSQL
-- **Cache**: Redis
+- **Hosting**: Vercel (recommended for Next.js) or AWS/DigitalOcean/Render
+- **Database**: Managed PostgreSQL (Neon, Supabase, or RDS)
 - **CDN**: Cloudflare
-- **Email**: SendGrid/AWS SES
+- **Email**: SendGrid/AWS SES/Resend
 - **File Storage**: S3 or similar
+- **Billing**: Polar (subscriptions, payments)
 - **Monitoring**: Sentry, DataDog
 - **CI/CD**: GitHub Actions
 

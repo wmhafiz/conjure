@@ -84,10 +84,35 @@ Flexible data logging with chart visualization and health data integration plans
 ### Rules Engine
 Trigger-condition-action automation system with external service integrations.
 
-## Integration Targets (Planned)
+## Integration Targets
 
-Apple Health, Strava, Withings, Zapier, and a developer API for custom integrations.
+### Health Auto Export (Primary iOS Health Integration)
+Conjure uses **Health Auto Export** (HAE) as the primary iOS health data integration strategy rather than native HealthKit development.
+
+**Why Health Auto Export?**
+- 150+ health metrics without native SDK development
+- Webhook-based → simple REST endpoint
+- Privacy-first (HAE collects no data)
+- User controls what data exports and frequency
+
+**Architecture:**
+```
+iPhone → Apple Health → Health Auto Export App → Webhook → Conjure Backend → trigger.dev → Measurements
+```
+
+**Webhook Endpoint:** `/api/integrations/health-auto-export/sync`
+
+**Background Processing:**
+- Webhook receives data from HAE
+- trigger.dev job processes: metric mapping → measurement entries → rules engine execution
+- Supports sync history, error handling, retry logic
+
+**See Also:** `Health_Auto_Export_Integration_Proposal.md` for complete integration specs.
+
+### Other Planned Integrations
+Strava, Withings, Zapier, and a developer API for custom integrations.
 
 ## Reference Documentation
 
 - **PRD.md**: Comprehensive product requirements with detailed feature specifications
+- **Health_Auto_Export_Integration_Proposal.md**: Complete specs for iOS health data integration via Health Auto Export
