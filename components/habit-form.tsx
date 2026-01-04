@@ -13,14 +13,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
-import { Plus, X } from "lucide-react"
+import { Plus, X, Loader2 } from "lucide-react"
+import { createHabit } from "@/actions/habits"
+import type { CompletionType } from "@/drizzle/schema/habits"
 
-const completionTypes = [
+const completionTypes: Array<{
+  value: CompletionType
+  label: string
+  description: string
+}> = [
   { value: "binary", label: "Yes/No", description: "Simple completion tracking" },
   { value: "numeric", label: "Numeric", description: "Track a specific number (e.g., 100 push-ups)" },
   { value: "duration", label: "Duration", description: "Track time spent (e.g., 30 minutes)" },
   { value: "counter", label: "Counter", description: "Count occurrences (e.g., 8 glasses of water)" },
   { value: "progress", label: "Progress", description: "Track percentage progress (0-100%)" },
+  { value: "text", label: "Text", description: "Free-form notes or journal entries" },
 ]
 
 const categories = ["Health", "Productivity", "Learning", "Wellness", "Finance", "Relationships", "Other"]
@@ -37,12 +44,14 @@ const emojis = ["🧘", "💪", "📚", "✍️", "💧", "🔥", "📵", "😴"
 
 export function HabitForm() {
   const router = useRouter()
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     name: "",
     description: "",
     emoji: "🎯",
     category: "",
-    completionType: "binary",
+    completionType: "binary" as CompletionType,
     target: "",
     unit: "",
     frequency: "daily",
@@ -74,10 +83,32 @@ export function HabitForm() {
     setFormData((prev) => ({ ...prev, tags: prev.tags.filter((t) => t !== tag) }))
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // In a real app, save to database
-    router.push("/habits")
+    setIsSubmitting(true)
+    setError(null)
+
+    try {
+      await createHabit({
+        name: formData.name,
+        description: formData.description || undefined,
+        emoji: formData.emoji,
+        categoryId: formData.category || undefined,
+        color: undefined,
+        completionType: formData.completionType,
+        targetValue: formData.target ? Number.parseInt(formData.target, 10) || undefined : undefined,
+        unit: formData.unit || undefined,
+        frequencyConfig: {
+          type: formData.frequency as "daily" | "weekdays" | "weekends" | "custom" | "interval",
+        },
+        tags: formData.tags,
+      })
+
+      router.push("/habits")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create habit")
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -164,7 +195,7 @@ export function HabitForm() {
         <CardContent className="space-y-4">
           <Tabs
             value={formData.completionType}
-            onValueChange={(value) => setFormData((prev) => ({ ...prev, completionType: value }))}
+            onValueChange={(value) => setFormData((prev) => ({ ...prev, completionType: value as CompletionType }))}
           >
             <TabsList className="flex flex-wrap h-auto bg-card border border-border">
               {completionTypes.map((type) => (
@@ -314,12 +345,24 @@ export function HabitForm() {
       </Card>
 
       {/* Submit */}
+      {error && (
+        <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-md">
+          <p className="text-sm text-destructive">{error}</p>
+        </div>
+      )}
       <div className="flex gap-3">
-        <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1 bg-transparent">
+        <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1 bg-transparent" disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" className="flex-1">
-          Create Habit
+        <Button type="submit" className="flex-1" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              Creating...
+            </>
+          ) : (
+            "Create Habit"
+          )}
         </Button>
       </div>
     </form>
